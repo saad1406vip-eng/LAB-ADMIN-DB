@@ -1,12 +1,14 @@
 /*!
- * sync.js — مزامنة تلقائية لتطبيقات المختبر مع مستودع خاص (lab-data) على GitHub
- * يستخدم مفتاح الحقيبة (haqiba) المشفّر ونفس الرقم السري.
+ * sync.js v2 — مزامنة تلقائية + قفل المدير لتطبيقات المختبر
+ * البيانات تُحفظ في مستودع خاص (lab-data) باستخدام مفتاح الحقيبة (haqiba) ونفس الرقم السري.
  *
- * الاستخدام داخل أي تطبيق (قبل سكربتات التطبيق):
- *   <script src="/LAB-ADMIN-DB/sync.js?v=1" data-app="اسم-التطبيق" data-keys="مفتاح1,مفتاح2"></script>
- *   - data-keys: مفاتيح localStorage التي تُزامن. أول مفتاح هو الأساسي (لا تُرفع نسخة فارغة منه أبداً).
- *   - بدون data-app: يعرض زر القفل فقط (للوحة المدير) لإدخال الرقم السري مرة واحدة.
- * اختياري: window.LabSyncSeed = () => {...}  يُستدعى إذا لم توجد نسخة سحابية ولا بيانات محلية.
+ * داخل أي تطبيق (في <head> قبل سكربتات التطبيق):
+ *   <script src="/LAB-ADMIN-DB/sync.js?v=2" data-app="اسم" data-keys="مفتاح1,مفتاح2" data-lock="1"></script>
+ *   - data-keys : مفاتيح localStorage التي تُزامن. أول مفتاح هو الأساسي (لا تُرفع نسخة فارغة منه أبداً).
+ *   - data-lock : "1" = تطبيق إداري؛ يُغطّى بالكامل حتى يُدخل الرقم السري.
+ *   - بدون data-app : وضع اللوحة (لا شارة)، وتستخدم اللوحة LabSync.unlock / LabSync.logout.
+ * اختياري: window.LabSyncSeed = () => {...} يُستدعى إذا لم توجد نسخة سحابية ولا بيانات محلية.
+ * أحداث: window 'labsync:unlocked' و 'labsync:locked'.
  */
 (function () {
   'use strict';
@@ -16,15 +18,15 @@
   var ds = me.dataset || {};
   var APP = (ds.app || '').replace(/[^A-Za-z0-9._-]/g, '');
   var KEYS = (ds.keys || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+  var LOCK = ds.lock === '1';
   var REPO = ds.repo || 'lab-data';
-  var CFG_KEY = 'haqiba_cfg';
-  var TOK_KEY = 'labsync.tok';
+  var CFG_KEY = 'haqiba_cfg', TOK_KEY = 'labsync.tok', REG_KEY = 'labsync.registry';
   var META_KEY = 'labsync.meta.' + APP;
   var PATH = 'apps/' + APP + '.json';
+  var IN_FRAME = window.top !== window;
 
   var LS = window.localStorage, SS = window.sessionStorage;
-  var origSet = Storage.prototype.setItem;
-  var origRemove = Storage.prototype.removeItem;
+  var origSet = Storage.prototype.setItem, origRemove = Storage.prototype.removeItem;
   var applying = false, pushTimer = null, busy = false, again = false, lastCheck = 0, fails = 0;
 
   // ---------- أدوات ----------
@@ -34,13 +36,46 @@
   function getCfg() { try { return JSON.parse(lsGet(CFG_KEY) || 'null'); } catch (e) { return null; } }
   function getTok() { try { return SS.getItem(TOK_KEY); } catch (e) { return null; } }
   function setTok(t) { try { origSet.call(SS, TOK_KEY, t); } catch (e) {} }
-  function meta() { try { return JSON.parse(lsGet(META_KEY) || '{}'); } catch (e) { return {}; } }
+  function delTok() { try { origRemove.call(SS, TOK_KEY); } catch (e) {} }
+  function metaOf(app) { try { return JSON.parse(lsGet('labsync.meta.' + app) || '{}'); } catch (e) { return {}; } }
+  function meta() { return metaOf(APP); }
   function saveMeta(m) { lsSet(META_KEY, JSON.stringify(m)); }
+  function registry() { try { return JSON.parse(lsGet(REG_KEY) || '{}'); } catch (e) { return {}; } }
   var b64 = function (buf) { var b = new Uint8Array(buf), s = ''; for (var i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(s); };
   var unb64 = function (s) { return Uint8Array.from(atob(s.replace(/\s/g, '')), function (c) { return c.charCodeAt(0); }); };
   var enc = function (str) { return b64(new TextEncoder().encode(str)); };
   var dec = function (s) { return new TextDecoder().decode(unb64(s)); };
   function isEmpty(v) { return v == null || v === '' || v === '[]' || v === '{}' || v === 'null'; }
+  function emit(name) { try { window.dispatchEvent(new Event(name)); } catch (e) {} }
+
+  // أي تعديل قبل أول سحب ناجح على جهاز لم يتزامن بعد لا يُعتبر أحدث من السحابة
+  var ready = !!meta().t;
+
+  // تسجيل التطبيقات الإدارية ومفاتيحها (لمسحها عند خروج المدير)
+  if (APP && LOCK && KEYS.length) {
+    var reg = registry();
+    if (JSON.stringify(reg[APP]) !== JSON.stringify(KEYS)) { reg[APP] = KEYS; lsSet(REG_KEY, JSON.stringify(reg)); }
+  }
+
+  // ---------- غطاء القفل (يُطبّق فوراً قبل ظهور المحتوى) ----------
+  var css = '' +
+    'html.lsync-locked body>*:not(#lsync-modal):not(#lsync-badge){visibility:hidden!important}' +
+    'html.lsync-locked body{background:#eef2f7!important}' +
+    '#lsync-badge{position:fixed;left:10px;bottom:10px;z-index:2147483000;font:600 12px/1 Tahoma,Arial,sans-serif;direction:rtl;' +
+    'background:#fff;color:#334;border:1px solid #d5dde8;border-radius:20px;padding:7px 11px;box-shadow:0 2px 8px rgba(0,0,0,.12);cursor:pointer;user-select:none;-webkit-user-select:none}' +
+    '#lsync-badge.err{border-color:#e5a3a3;color:#a33}#lsync-badge.lock{border-color:#e8c46a;color:#8a6200}' +
+    '#lsync-modal{position:fixed;inset:0;z-index:2147483001;background:rgba(15,25,40,.55);display:flex;align-items:center;justify-content:center;direction:rtl;font-family:Tahoma,Arial,sans-serif}' +
+    'html.lsync-locked #lsync-modal{background:#eef2f7}' +
+    '#lsync-modal .box{background:#fff;border-radius:14px;padding:22px;width:min(320px,88vw);text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.18)}' +
+    '#lsync-modal h3{margin:0 0 6px;font-size:17px;color:#1d3557}#lsync-modal p{margin:0 0 14px;font-size:13px;color:#667}' +
+    '#lsync-modal input{width:100%;box-sizing:border-box;font-size:26px;letter-spacing:10px;text-align:center;direction:ltr;padding:10px;border:2px solid #d5dde8;border-radius:10px;-webkit-text-security:disc}' +
+    '#lsync-modal .row{display:flex;gap:8px;margin-top:14px}#lsync-modal button{flex:1;padding:11px;border:0;border-radius:10px;font-size:15px;font-weight:700;cursor:pointer;font-family:inherit}' +
+    '#lsync-modal .ok{background:#2a7d4f;color:#fff}#lsync-modal .no{background:#eef1f5;color:#334}#lsync-modal .msg{color:#b33;font-size:13px;min-height:18px;margin-top:8px}' +
+    'body.frame-open>#lsync-badge{display:none!important}' +
+    '@media print{#lsync-badge,#lsync-modal{display:none!important}}';
+  (function () { var st = document.createElement('style'); st.textContent = css; (document.head || document.documentElement).appendChild(st); })();
+  function setLocked(on) { document.documentElement.classList.toggle('lsync-locked', !!on); }
+  if (LOCK && !getTok()) setLocked(true);
 
   // ---------- فك تشفير مفتاح الحقيبة (نفس إعدادات haqiba) ----------
   async function decryptToken(c, pin) {
@@ -54,9 +89,7 @@
   async function gh(path, opts) {
     opts = opts || {};
     var res = await fetch('https://api.github.com' + path, {
-      method: opts.method || 'GET',
-      body: opts.body,
-      cache: 'no-store',
+      method: opts.method || 'GET', body: opts.body, cache: 'no-store',
       headers: Object.assign({
         'Authorization': 'Bearer ' + getTok(),
         'Accept': 'application/vnd.github+json',
@@ -67,12 +100,9 @@
     return res.json();
   }
   function filePath() { var c = getCfg(); return '/repos/' + encodeURIComponent(c.owner) + '/' + encodeURIComponent(REPO) + '/contents/' + PATH; }
-
   async function fetchRemote() {
-    try {
-      var r = await gh(filePath() + '?t=' + Date.now());
-      return { sha: r.sha, doc: JSON.parse(dec(r.content)) };
-    } catch (e) { if (e.status === 404) return null; throw e; }
+    try { var r = await gh(filePath() + '?t=' + Date.now()); return { sha: r.sha, doc: JSON.parse(dec(r.content)) }; }
+    catch (e) { if (e.status === 404) return null; throw e; }
   }
 
   // ---------- الرفع ----------
@@ -88,21 +118,17 @@
     try {
       var m = meta();
       var body = { app: APP, t: m.t || Date.now(), device: navigator.userAgent.slice(0, 80), data: data };
-      var put = async function (sha) {
+      var put = function (sha) {
         return gh(filePath(), { method: 'PUT', body: JSON.stringify({
           message: APP + ' ' + new Date(body.t).toISOString(),
-          content: enc(JSON.stringify(body)),
-          sha: sha || undefined
-        }) });
+          content: enc(JSON.stringify(body)), sha: sha || undefined }) });
       };
       var r;
       try { r = await put(m.sha); }
       catch (e) {
         if (e.status !== 409 && e.status !== 422) throw e;
-        var cur = await fetchRemote();               // الـ sha قديم: نجيب الحالي
-        if (cur && cur.doc && cur.doc.t > body.t) { // السحابة أحدث من تعديلنا: نأخذها
-          busy = false; return applyRemote(cur);
-        }
+        var cur = await fetchRemote();
+        if (cur && cur.doc && cur.doc.t > body.t) { busy = false; return applyRemote(cur); }
         r = await put(cur && cur.sha);
       }
       m = meta(); m.sha = r.content.sha; m.synced = body.t; saveMeta(m);
@@ -113,6 +139,7 @@
   }
 
   function markDirty() {
+    if (!ready) return;
     var m = meta(); m.t = Date.now(); saveMeta(m);
     clearTimeout(pushTimer);
     status(getTok() ? 'busy' : 'locked');
@@ -126,7 +153,6 @@
     KEYS.forEach(function (k) { if (d[k] == null) lsDel(k); else lsSet(k, d[k]); });
     saveMeta({ t: cur.doc.t, synced: cur.doc.t, sha: cur.sha });
     applying = false;
-    status('ok');
     location.reload();
   }
 
@@ -139,13 +165,13 @@
       var cur = await fetchRemote();
       var m = meta();
       if (!cur) {                                   // لا توجد نسخة سحابية بعد
-        if (isEmpty(lsGet(KEYS[0])) && typeof window.LabSyncSeed === 'function') {
-          try { window.LabSyncSeed(); } catch (e) {}
-        }
-        if (!isEmpty(lsGet(KEYS[0]))) { if (!m.t) { m.t = Date.now(); saveMeta(m); } return push(); }
+        if (isEmpty(lsGet(KEYS[0])) && typeof window.LabSyncSeed === 'function') { try { window.LabSyncSeed(); } catch (e) {} }
+        ready = true;
+        if (!isEmpty(lsGet(KEYS[0]))) { m = meta(); if (!m.t) { m.t = Date.now(); saveMeta(m); } return push(); }
         return status('ok');
       }
       if ((cur.doc.t || 0) > (m.t || 0)) return applyRemote(cur);       // السحابة أحدث
+      ready = true;
       m.sha = cur.sha; saveMeta(m);
       if ((m.t || 0) > (cur.doc.t || 0)) return push();                 // الجهاز أحدث
       status('ok');
@@ -162,7 +188,7 @@
     Storage.prototype.removeItem = function (k) {
       origRemove.call(this, k);
       if (this === LS && !applying && KEYS.indexOf(k) >= 0) {
-        if (k === KEYS[0]) { saveMeta({}); setTimeout(function () { pull(true); }, 300); } // حذف/استعادة = إرجاع آخر نسخة من السحابة
+        if (k === KEYS[0]) { saveMeta({}); ready = false; setTimeout(function () { pull(true); }, 300); } // استعادة = آخر نسخة من السحابة
         else markDirty();
       }
     };
@@ -170,24 +196,10 @@
     window.addEventListener('pageshow', function (e) { if (e.persisted) pull(true); });
   }
 
-  // ---------- الواجهة: شارة صغيرة + نافذة الرقم السري ----------
+  // ---------- الواجهة ----------
   var badge, modal, lastErr = '';
-  var css = '' +
-    '#lsync-badge{position:fixed;left:10px;bottom:10px;z-index:2147483000;font:600 12px/1 Tahoma,Arial,sans-serif;direction:rtl;' +
-    'background:#fff;color:#334;border:1px solid #d5dde8;border-radius:20px;padding:7px 11px;box-shadow:0 2px 8px rgba(0,0,0,.12);cursor:pointer;user-select:none;-webkit-user-select:none}' +
-    '#lsync-badge.err{border-color:#e5a3a3;color:#a33}#lsync-badge.lock{border-color:#e8c46a;color:#8a6200}' +
-    '#lsync-modal{position:fixed;inset:0;z-index:2147483001;background:rgba(15,25,40,.55);display:flex;align-items:center;justify-content:center;direction:rtl;font-family:Tahoma,Arial,sans-serif}' +
-    '#lsync-modal .box{background:#fff;border-radius:14px;padding:22px;width:min(320px,88vw);text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.25)}' +
-    '#lsync-modal h3{margin:0 0 6px;font-size:17px;color:#1d3557}#lsync-modal p{margin:0 0 14px;font-size:13px;color:#667}' +
-    '#lsync-modal input{width:100%;box-sizing:border-box;font-size:26px;letter-spacing:10px;text-align:center;direction:ltr;padding:10px;border:2px solid #d5dde8;border-radius:10px;-webkit-text-security:disc}' +
-    '#lsync-modal .row{display:flex;gap:8px;margin-top:14px}#lsync-modal button{flex:1;padding:11px;border:0;border-radius:10px;font-size:15px;font-weight:700;cursor:pointer}' +
-    '#lsync-modal .ok{background:#2a7d4f;color:#fff}#lsync-modal .no{background:#eef1f5;color:#334}#lsync-modal .msg{color:#b33;font-size:13px;min-height:18px;margin-top:8px}' +
-    'body.frame-open>#lsync-badge{display:none!important}' +
-    '@media print{#lsync-badge,#lsync-modal{display:none!important}}';
-
   function ui() {
-    if (badge) return;
-    var st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
+    if (badge || !APP) return;
     badge = document.createElement('div'); badge.id = 'lsync-badge';
     badge.onclick = function () {
       if (!getCfg()) return alert('افتح تطبيق الحقيبة وأعدّ مفتاح GitHub أولاً، ثم ارجع هنا.');
@@ -197,13 +209,13 @@
     };
     document.body.appendChild(badge);
   }
-
   function status(s, e) {
+    if (!APP) return;
     if (!document.body) return document.addEventListener('DOMContentLoaded', function () { status(s, e); }, { once: true });
     ui();
     badge.className = '';
     if (s === 'busy') badge.textContent = '⏳ مزامنة…';
-    else if (s === 'ok') { lastErr = ''; badge.textContent = APP ? '☁️ متزامن' : '🔓 مفتوح'; }
+    else if (s === 'ok') { lastErr = ''; badge.textContent = '☁️ متزامن'; }
     else if (s === 'locked') { badge.className = 'lock'; badge.textContent = '🔒 اضغط للفتح'; }
     else if (s === 'nocfg') { badge.className = 'lock'; badge.textContent = '⚙️ أعدّ الحقيبة أولاً'; }
     else if (s === 'error') {
@@ -216,26 +228,40 @@
     }
   }
 
-  function askPin() {
+  function notifyAll(msg) {
+    try { for (var i = 0; i < window.frames.length; i++) window.frames[i].postMessage({ labsync: msg }, location.origin); } catch (e) {}
+    try { if (IN_FRAME) window.parent.postMessage({ labsync: msg }, location.origin); } catch (e) {}
+  }
+
+  async function afterUnlock() {
+    setLocked(false);
+    emit('labsync:unlocked');
+    notifyAll('unlocked');
+    if (APP) { await pull(true); var m = meta(); if (ready && m.t > (m.synced || 0)) push(); }
+  }
+
+  function askPin(opts) {
+    opts = opts || {};
     if (modal) return;
-    var c = getCfg(); if (!c || !c.ct) return status('nocfg');
+    var c = getCfg();
+    if (!c || !c.ct) { status('nocfg'); if (!APP || LOCK) alert('افتح تطبيق الحقيبة وأعدّ مفتاح GitHub على هذا الجهاز أولاً.'); return; }
+    var hard = LOCK && !getTok();          // تطبيق إداري مقفل: لا يمكن تجاوز النافذة
     modal = document.createElement('div'); modal.id = 'lsync-modal';
-    modal.innerHTML = '<div class="box"><h3>🔐 فتح المزامنة</h3><p>أدخل الرقم السري للحقيبة</p>' +
+    modal.innerHTML = '<div class="box"><h3>' + (hard ? '🔐 تطبيق خاص بالمدير' : '🔐 دخول المدير') + '</h3>' +
+      '<p>أدخل الرقم السري للحقيبة</p>' +
       '<input id="lsync-pin" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off">' +
-      '<div class="msg" id="lsync-msg"></div><div class="row"><button class="ok" id="lsync-ok">فتح</button><button class="no" id="lsync-no">لاحقاً</button></div></div>';
+      '<div class="msg" id="lsync-msg"></div><div class="row"><button class="ok" id="lsync-ok">دخول</button>' +
+      (hard ? (IN_FRAME ? '<button class="no" id="lsync-no">رجوع للوحة</button>' : '') : '<button class="no" id="lsync-no">إلغاء</button>') +
+      '</div></div>';
     document.body.appendChild(modal);
     var inp = modal.querySelector('#lsync-pin'), msg = modal.querySelector('#lsync-msg'), okb = modal.querySelector('#lsync-ok');
-    var close = function () { modal.remove(); modal = null; };
+    var close = function () { if (modal) { modal.remove(); modal = null; } };
     var go = async function () {
       var pin = inp.value.trim(); if (!pin) return;
       okb.disabled = true; msg.textContent = '...';
       try {
         setTok(await decryptToken(c, pin));
-        fails = 0; close();
-        if (APP) { await pull(true); if (meta().t > (meta().synced || 0)) push(); } else status('ok');
-        try { // أخبر الإطارات المفتوحة (تطبيقات داخل اللوحة) أن المفتاح صار متاحاً
-          for (var i = 0; i < window.frames.length; i++) window.frames[i].postMessage({ labsync: 'unlocked' }, location.origin);
-        } catch (e) {}
+        fails = 0; close(); afterUnlock();
       } catch (e) {
         fails++; inp.value = ''; okb.disabled = false;
         if (fails >= 5) { msg.textContent = 'محاولات كثيرة — انتظر دقيقة'; inp.disabled = okb.disabled = true; setTimeout(function () { fails = 0; inp.disabled = okb.disabled = false; msg.textContent = ''; }, 60000); }
@@ -244,22 +270,51 @@
     };
     okb.onclick = go;
     inp.onkeydown = function (ev) { if (ev.key === 'Enter') go(); };
-    modal.querySelector('#lsync-no').onclick = function () { close(); status(getTok() ? 'ok' : 'locked'); };
+    var no = modal.querySelector('#lsync-no');
+    if (no) no.onclick = function () {
+      if (hard) { notifyAll('close'); return; }
+      close(); status(getTok() ? 'ok' : 'locked');
+    };
     setTimeout(function () { inp.focus(); }, 80);
   }
 
+  // خروج المدير: يحذف المفتاح من الجلسة ويمسح بيانات التطبيقات الإدارية من هذا الجهاز (تعود من السحابة عند الدخول)
+  function logout() {
+    var reg = registry(), apps = Object.keys(reg);
+    var unsynced = apps.filter(function (a) { var m = metaOf(a); return m.t && m.t > (m.synced || 0); });
+    if (unsynced.length && !confirm('توجد تعديلات لم تُرفع بعد في: ' + unsynced.join('، ') + '\nإذا خرجت الآن ستضيع. متابعة الخروج؟')) return false;
+    apps.forEach(function (a) { (reg[a] || []).forEach(lsDel); lsDel('labsync.meta.' + a); });
+    delTok();
+    emit('labsync:locked');
+    notifyAll('locked');
+    return true;
+  }
+
   window.addEventListener('message', function (ev) {
-    if (ev.origin === location.origin && ev.data && ev.data.labsync === 'unlocked' && APP) pull(true);
+    if (ev.origin !== location.origin || !ev.data || !ev.data.labsync) return;
+    var t = ev.data.labsync;
+    if (t === 'unlocked') {
+      if (!APP) emit('labsync:unlocked');
+      else if (getTok()) { if (modal && LOCK) { modal.remove(); modal = null; } setLocked(false); pull(true); }
+    } else if (t === 'locked' && APP && LOCK) { location.reload(); }
+    else if (t === 'close' && !APP) { emit('labsync:close'); }
   });
 
   // ---------- البدء ----------
   function start() {
-    if (!getCfg()) return status('nocfg');
-    if (!getTok()) { status('locked'); if (window.top === window) askPin(); return; }
-    if (APP) { pull(true); var m = meta(); if (m.t > (m.synced || 0)) setTimeout(push, 2000); }
-    else status('ok');
+    if (!APP) return;                                   // اللوحة تتحكم بالدخول بنفسها
+    if (!getCfg()) { status('nocfg'); if (LOCK) askPin(); return; }
+    if (!getTok()) { status('locked'); if (LOCK || !IN_FRAME) askPin(); return; }
+    setLocked(false);
+    pull(true); var m = meta(); if (ready && m.t > (m.synced || 0)) setTimeout(push, 2000);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 
-  window.LabSync = { pull: function () { return pull(true); }, push: push, unlock: askPin, app: APP, keys: KEYS };
+  window.LabSync = {
+    pull: function () { return pull(true); }, push: push,
+    unlock: askPin, logout: logout,
+    isUnlocked: function () { return !!getTok(); },
+    hasConfig: function () { return !!(getCfg() && getCfg().ct); },
+    app: APP, keys: KEYS
+  };
 })();

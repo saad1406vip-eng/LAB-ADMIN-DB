@@ -190,6 +190,10 @@ html, body {
 button.app-card { font-family: inherit; text-align: right; cursor: pointer; width: 100%; }
 .empty-apps { color: var(--gray-500); text-align: center; padding: 14px; grid-column: 1 / -1; }
 /* نافذة التطبيق داخل اللوحة */
+.topbar-inner { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.mgr-btn { flex-shrink: 0; background: rgba(255,255,255,.16); color: #fff; border: 1px solid rgba(255,255,255,.35); border-radius: 20px; padding: 7px 12px; font: 600 .8rem inherit; font-family: inherit; cursor: pointer; white-space: nowrap; }
+.mgr-btn.on { background: #f3c14b; color: #3a2a00; border-color: #f3c14b; }
+[hidden] { display: none !important; }
 .app-frame { position: fixed; inset: 0; z-index: 500; background: white; display: flex; flex-direction: column; }
 .app-frame-bar {
   background: linear-gradient(135deg, var(--blue-800), var(--blue-600)); color: white;
@@ -231,6 +235,7 @@ body.frame-open { overflow: hidden; }
           <p>وزارة الصحة — تجمع عسير الصحي — مختبر مستشفى سبت العلاية</p>
         </div>
       </div>
+      <button type="button" id="mgrBtn" class="mgr-btn" onclick="toggleManager()">🔒 دخول المدير</button>
     </div>
   </header>
   <main class="container">
@@ -243,8 +248,8 @@ body.frame-open { overflow: hidden; }
       <h2 class="section-title">📱 تطبيقات المختبر</h2>
       <div class="apps-grid" id="appsLab"></div>
     </section>
-    <section>
-      <h2 class="section-title-admin">🔧 أدوات إدارية</h2>
+    <section id="adminSection" hidden>
+      <h2 class="section-title-admin">🔐 أدوات المدير</h2>
       <div class="apps-grid" id="appsAdmin"></div>
     </section>
   </main>
@@ -269,23 +274,26 @@ body.frame-open { overflow: hidden; }
 // ===== التطبيقات =====
 const BASE = "https://saad1406vip-eng.github.io/";
 const APPS = [
+  // ===== تطبيقات الموظفين (تظهر للجميع) =====
   { group: "lab", path: "lab-form/", icon: "📑", title: "مكتبة النماذج الرسمية", desc: "نماذج المختبر" },
-  { group: "lab", path: "SPC/", icon: "⇄", title: "محول الوحدات", desc: "لاختبارات الكيمياء" },
+  { group: "lab", path: "al-ehsaiyat/", icon: "📊", title: "تطبيق الإحصائيات", desc: "التقارير والإحصائيات الشهرية" },
+  { group: "lab", path: "outside-request/", icon: "🩸", title: "المراسلات الخارجية", desc: "طلب دم · تحويل عينات" },
   { group: "lab", path: "lab-requisit/", icon: "📦", title: "نظام الطلبيات", desc: "إدارة الطلبيات" },
   { group: "lab", path: "lab-manager/", icon: "📝", title: "جرد المحاليل", desc: "جميع الأجهزة" },
+  { group: "lab", path: "morning-round/", icon: "🩺", title: "الجولة الصباحية", desc: "Morning Round" },
   { group: "lab", path: "LAB/", icon: "🧮", title: "حاسبة المختبر الذكية", desc: "معادلة النتائج" },
-  { group: "lab", path: "outside-request/", icon: "🩸", title: "المراسلات الخارجية", desc: "طلب دم · تحويل عينات" },
-  { group: "lab", path: "haqiba/", icon: "💼", title: "حقيبة العمل", desc: "نقل الملفات بين الجوال والكمبيوتر" },
+  { group: "lab", path: "SPC/", icon: "⇄", title: "محول الوحدات", desc: "لاختبارات الكيمياء" },
+  // ===== أدوات المدير (مخفية حتى دخول المدير) =====
   { group: "admin", path: "staff-folder/", icon: "👥", title: "معلومات الموظفين", desc: "ملفات الموظفين" },
   { group: "admin", path: "shifts/", icon: "📅", title: "جدول الموظفين", desc: "توزيع الشفتات" },
   { group: "admin", path: "Lab-Schedule-Pro/", icon: "📆", title: "جدول الموظفين المطور", desc: "Laboratory Schedule Pro" },
   { group: "admin", path: "Smart-CV/", icon: "📋", title: "مُحرِّر الوثائق الذكي", desc: "سيرة ذاتية · شهادات · خطابات" },
   { group: "admin", path: "LAB-NOTE/", icon: "📓", title: "ملاحظات رئيس المختبر", desc: "المهام اليومية" },
   { group: "admin", path: "lab-leave/", icon: "🗓️", title: "ترصيد الإجازات", desc: "إدارة إجازات المختبر" },
-  { group: "admin", path: "al-ehsaiyat/", icon: "📊", title: "تطبيق الإحصائيات", desc: "التقارير والإحصائيات الشهرية" },
   { group: "admin", path: "lab-performance/", icon: "📈", title: "متابعة أداء الموظفين", desc: "تقييم الأهداف والجدارات" },
-  { group: "admin", path: "morning-round/", icon: "🩺", title: "الجولة الصباحية", desc: "Morning Round" }
+  { group: "admin", path: "haqiba/", icon: "💼", title: "حقيبة العمل", desc: "نقل الملفات بين الجوال والكمبيوتر" }
 ];
+const isManager = () => !!(window.LabSync && LabSync.isUnlocked());
 
 function renderApps() {
   const q = (document.getElementById("appSearch")?.value || "").trim().toLowerCase();
@@ -298,7 +306,12 @@ function renderApps() {
     </button>`;
   };
   const match = a => !q || (a.title + " " + a.desc).toLowerCase().includes(q);
+  const mgr = isManager();
+  document.getElementById("adminSection").hidden = !mgr;
+  document.getElementById("mgrBtn").textContent = mgr ? "🔓 خروج المدير" : "🔒 دخول المدير";
+  document.getElementById("mgrBtn").classList.toggle("on", mgr);
   ["lab", "admin"].forEach(g => {
+    if (g === "admin" && !mgr) { document.getElementById("appsAdmin").innerHTML = ""; return; }
     const list = APPS.filter(a => a.group === g && match(a));
     document.getElementById(g === "lab" ? "appsLab" : "appsAdmin").innerHTML =
       list.length ? list.map(card).join("") : `<p class="empty-apps">لا توجد نتائج</p>`;
@@ -309,7 +322,7 @@ function renderApps() {
 let currentApp = null;
 function openApp(i, fromHistory) {
   const a = APPS[i];
-  if (!a) return;
+  if (!a || (a.group === "admin" && !isManager())) return;
   currentApp = i;
   document.getElementById("appFrameTitle").textContent = a.icon + " " + a.title;
   const frame = document.getElementById("appIframe");
@@ -351,6 +364,20 @@ window.addEventListener("popstate", (e) => {
   else hideFrame();
 });
 
+// ===== وضع المدير =====
+function toggleManager() {
+  if (!window.LabSync) return alert("تعذّر تحميل ملف المزامنة، حدّث الصفحة.");
+  if (isManager()) {
+    if (!confirm("خروج المدير؟\nسيتم إخفاء أدوات المدير ومسح بياناتها من هذا الجهاز (تبقى محفوظة في السحابة وترجع عند الدخول).")) return;
+    if (LabSync.logout()) { hideFrame(); renderApps(); }
+  } else {
+    LabSync.unlock();
+  }
+}
+window.addEventListener("labsync:unlocked", renderApps);
+window.addEventListener("labsync:locked", renderApps);
+window.addEventListener("labsync:close", closeApp);
+
 function escapeHtml(str) {
   return String(str || "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
 }
@@ -360,6 +387,6 @@ document.addEventListener("DOMContentLoaded", () => {
   openFromHash();
 });
 </script>
-<script src="sync.js?v=1"></script>
+<script src="sync.js?v=2"></script>
 </body>
 </html>
