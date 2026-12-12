@@ -20,7 +20,8 @@
   var KEYS = (ds.keys || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean);
   var LOCK = ds.lock === '1';
   var REPO = ds.repo || 'lab-data';
-  var CFG_KEY = 'haqiba_cfg', TOK_KEY = 'labsync.tok', REG_KEY = 'labsync.registry';
+  var CFG_KEY = 'haqiba_cfg', OWN_CFG_KEY = 'labsync_cfg', TOK_KEY = 'labsync.tok', REG_KEY = 'labsync.registry';
+  var DEFAULT_OWNER = ds.owner || 'saad1406vip-eng';
   var META_KEY = 'labsync.meta.' + APP;
   var PATH = 'apps/' + APP + '.json';
   var IN_FRAME = window.top !== window;
@@ -33,7 +34,9 @@
   function lsGet(k) { try { return LS.getItem(k); } catch (e) { return null; } }
   function lsSet(k, v) { try { origSet.call(LS, k, v); } catch (e) {} }
   function lsDel(k) { try { origRemove.call(LS, k); } catch (e) {} }
-  function getCfg() { try { return JSON.parse(lsGet(CFG_KEY) || 'null'); } catch (e) { return null; } }
+  // المفتاح: إما من الحقيبة (haqiba_cfg) أو مفتاح مستقل لهذا الجهاز (labsync_cfg) — للمشرف أو لجهاز بدون الحقيبة
+  function readCfg(k) { try { var c = JSON.parse(lsGet(k) || 'null'); return c && c.ct ? c : null; } catch (e) { return null; } }
+  function getCfg() { return readCfg(OWN_CFG_KEY) || readCfg(CFG_KEY); }
   function getTok() { try { return SS.getItem(TOK_KEY); } catch (e) { return null; } }
   function setTok(t) { try { origSet.call(SS, TOK_KEY, t); } catch (e) {} }
   function delTok() { try { origRemove.call(SS, TOK_KEY); } catch (e) {} }
@@ -202,8 +205,12 @@
     if (badge || !APP) return;
     badge = document.createElement('div'); badge.id = 'lsync-badge';
     badge.onclick = function () {
-      if (!getCfg()) return alert('افتح تطبيق الحقيبة وأعدّ مفتاح GitHub أولاً، ثم ارجع هنا.');
+      if (!getCfg()) return askPin();
       if (!getTok()) return askPin();
+      if (lastErr && /غير صالح|صلاحية|غير مضاف/.test(lastErr)) {
+        if (confirm('آخر خطأ في المزامنة:\n' + lastErr + '\n\nإعادة ربط هذا الجهاز بمفتاح جديد؟')) { lsDel(OWN_CFG_KEY); delTok(); return setupForm(); }
+        return;
+      }
       if (lastErr) alert('آخر خطأ في المزامنة:\n' + lastErr);
       pull(true);
     };
@@ -217,7 +224,7 @@
     if (s === 'busy') badge.textContent = '⏳ مزامنة…';
     else if (s === 'ok') { lastErr = ''; badge.textContent = '☁️ متزامن'; }
     else if (s === 'locked') { badge.className = 'lock'; badge.textContent = '🔒 اضغط للفتح'; }
-    else if (s === 'nocfg') { badge.className = 'lock'; badge.textContent = '⚙️ أعدّ الحقيبة أولاً'; }
+    else if (s === 'nocfg') { badge.className = 'lock'; badge.textContent = '🔑 اربط الجهاز'; }
     else if (s === 'error') {
       badge.className = 'err';
       lastErr = e && e.status === 401 ? 'المفتاح غير صالح أو منتهي' :
@@ -244,7 +251,7 @@
     opts = opts || {};
     if (modal) return;
     var c = getCfg();
-    if (!c || !c.ct) { status('nocfg'); if (!APP || LOCK) alert('افتح تطبيق الحقيبة وأعدّ مفتاح GitHub على هذا الجهاز أولاً.'); return; }
+    if (!c) return setupForm();
     var hard = LOCK && !getTok();          // تطبيق إداري مقفل: لا يمكن تجاوز النافذة
     modal = document.createElement('div'); modal.id = 'lsync-modal';
     modal.innerHTML = '<div class="box"><h3>' + (hard ? '🔐 تطبيق خاص بالمدير' : '🔐 دخول المدير') + '</h3>' +
@@ -278,6 +285,61 @@
     setTimeout(function () { inp.focus(); }, 80);
   }
 
+  // ---------- ربط جهاز جديد بمفتاح مستقل (بدون الحقيبة) ----------
+  async function encryptToken(tok, pin) {
+    var salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+    var base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveKey']);
+    var key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: salt, iterations: 250000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt']);
+    var ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, key, new TextEncoder().encode(tok));
+    return { salt: b64(salt), iv: b64(iv), ct: b64(ct) };
+  }
+  function setupForm() {
+    if (modal) return;
+    var hard = LOCK && !getTok();
+    modal = document.createElement('div'); modal.id = 'lsync-modal';
+    modal.innerHTML = '<div class="box" style="text-align:right"><h3 style="text-align:center">🔑 ربط هذا الجهاز</h3>' +
+      '<p style="text-align:center">مرة واحدة فقط لكل جهاز</p>' +
+      '<label style="font-size:12px;font-weight:700">اسم حساب GitHub</label>' +
+      '<input id="lsync-owner" type="text" dir="ltr" autocapitalize="off" autocorrect="off" style="font-size:15px;letter-spacing:0;text-align:left;-webkit-text-security:none;margin:4px 0 10px">' +
+      '<label style="font-size:12px;font-weight:700">مفتاح الوصول (Token)</label>' +
+      '<input id="lsync-tok" type="password" dir="ltr" autocomplete="off" autocapitalize="off" style="font-size:14px;letter-spacing:0;text-align:left;margin:4px 0 10px">' +
+      '<label style="font-size:12px;font-weight:700">رقم سري لهذا الجهاز (4–8 أرقام)</label>' +
+      '<input id="lsync-p1" type="text" inputmode="numeric" maxlength="8" autocomplete="off" style="margin:4px 0 10px">' +
+      '<label style="font-size:12px;font-weight:700">تأكيد الرقم السري</label>' +
+      '<input id="lsync-p2" type="text" inputmode="numeric" maxlength="8" autocomplete="off" style="margin-top:4px">' +
+      '<div class="msg" id="lsync-msg" style="text-align:center"></div>' +
+      '<div class="row"><button class="ok" id="lsync-ok">ربط</button>' +
+      (hard ? (IN_FRAME ? '<button class="no" id="lsync-no">رجوع للوحة</button>' : '') : '<button class="no" id="lsync-no">إلغاء</button>') +
+      '</div></div>';
+    document.body.appendChild(modal);
+    var $ = function (id) { return modal.querySelector('#' + id); };
+    $('lsync-owner').value = DEFAULT_OWNER;
+    var msg = $('lsync-msg'), okb = $('lsync-ok');
+    okb.onclick = async function () {
+      var owner = $('lsync-owner').value.trim(), tok = $('lsync-tok').value.replace(/\s+/g, ''), p1 = $('lsync-p1').value.trim(), p2 = $('lsync-p2').value.trim();
+      if (!owner || !tok) { msg.textContent = 'أدخل اسم الحساب والمفتاح'; return; }
+      if (!/^\d{4,8}$/.test(p1)) { msg.textContent = 'الرقم السري من 4 إلى 8 أرقام'; return; }
+      if (p1 !== p2) { msg.textContent = 'الرقمان غير متطابقين'; return; }
+      okb.disabled = true; msg.textContent = 'جارٍ التحقق...';
+      try {
+        var res = await fetch('https://api.github.com/repos/' + encodeURIComponent(owner) + '/' + encodeURIComponent(REPO), {
+          cache: 'no-store', headers: { 'Authorization': 'Bearer ' + tok, 'Accept': 'application/vnd.github+json' } });
+        if (res.status === 401) throw new Error('المفتاح غير صالح — انسخه كاملاً بدون مسافات');
+        if (res.status === 404) throw new Error('المفتاح لا يشمل مستودع ' + REPO + ' أو اسم الحساب خطأ');
+        if (!res.ok) throw new Error('تعذّر التحقق (' + res.status + ')');
+        var enc2 = await encryptToken(tok, p1);
+        lsSet(OWN_CFG_KEY, JSON.stringify({ owner: owner, repo: REPO, salt: enc2.salt, iv: enc2.iv, ct: enc2.ct }));
+        setTok(tok);
+        modal.remove(); modal = null; afterUnlock();
+      } catch (e) { okb.disabled = false; msg.textContent = e.message || 'تعذّر الاتصال'; }
+    };
+    var no = $('lsync-no');
+    if (no) no.onclick = function () { if (hard) { notifyAll('close'); return; } modal.remove(); modal = null; status('nocfg'); };
+    setTimeout(function () { $('lsync-tok').focus(); }, 80);
+  }
+  // فك ربط المفتاح المستقل من هذا الجهاز
+  function unlink() { lsDel(OWN_CFG_KEY); delTok(); emit('labsync:locked'); notifyAll('locked'); }
+
   // خروج المدير: يحذف المفتاح من الجلسة ويمسح بيانات التطبيقات الإدارية من هذا الجهاز (تعود من السحابة عند الدخول)
   function logout() {
     var reg = registry(), apps = Object.keys(reg);
@@ -303,7 +365,7 @@
   // ---------- البدء ----------
   function start() {
     if (!APP) return;                                   // اللوحة تتحكم بالدخول بنفسها
-    if (!getCfg()) { status('nocfg'); if (LOCK) askPin(); return; }
+    if (!getCfg()) { status('nocfg'); if (LOCK) setupForm(); return; }
     if (!getTok()) { status('locked'); if (LOCK || !IN_FRAME) askPin(); return; }
     setLocked(false);
     pull(true); var m = meta(); if (ready && m.t > (m.synced || 0)) setTimeout(push, 2000);
@@ -312,9 +374,9 @@
 
   window.LabSync = {
     pull: function () { return pull(true); }, push: push,
-    unlock: askPin, logout: logout,
+    unlock: askPin, logout: logout, setup: setupForm, unlink: unlink,
     isUnlocked: function () { return !!getTok(); },
-    hasConfig: function () { return !!(getCfg() && getCfg().ct); },
+    hasConfig: function () { return !!getCfg(); },
     app: APP, keys: KEYS
   };
 })();
