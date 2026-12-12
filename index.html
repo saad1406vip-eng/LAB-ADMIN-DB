@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>لوحة المدير الشاملة — مختبر مستشفى سبت العلاية</title>
-<meta name="theme-color" content="#123e6b">
+<title>لوحة المختبر الشاملة — مختبر مستشفى سبت العلاية العام</title>
+<meta name="theme-color" content="#0b3f3c">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -15,14 +15,15 @@
 <style>
 * { box-sizing: border-box; margin: 0; padding: 0; }
 :root {
-  --blue-900: #0c2a4d; --blue-800: #123e6b; --blue-700: #1a5389;
-  --blue-600: #2563a8; --blue-500: #3b82c4; --blue-100: #e0eefb;
-  --blue-50: #f3f8fd; --gray-900: #1f2937; --gray-700: #374151;
+  /* هوية المختبر: أخضر مزرق (طبي) يبرز شعار التجمع الأزرق */
+  --blue-900: #072f2d; --blue-800: #0b4744; --blue-700: #0e5f5a;
+  --blue-600: #127a73; --blue-500: #1a9a90; --blue-100: #dff2ef;
+  --blue-50: #f2f7f6; --gray-900: #1f2937; --gray-700: #374151;
   --gray-500: #6b7280; --gray-300: #d1d5db; --gray-100: #f3f4f6;
   --green: #059669; --amber: #d97706; --red: #dc2626; --white: #ffffff;
   --shadow-sm: 0 1px 2px rgba(0,0,0,.06);
-  --shadow-md: 0 4px 10px rgba(12,42,77,.08);
-  --shadow-lg: 0 10px 30px rgba(12,42,77,.12);
+  --shadow-md: 0 4px 10px rgba(7,47,45,.10);
+  --shadow-lg: 0 10px 30px rgba(7,47,45,.14);
   --radius: 12px; --radius-sm: 8px;
 }
 html, body {
@@ -31,7 +32,11 @@ html, body {
   line-height: 1.7; min-height: 100vh;
 }
 .topbar {
-  background: linear-gradient(135deg, var(--blue-800), var(--blue-600));
+  background:
+    radial-gradient(circle at 12% 120%, rgba(255,255,255,.10) 0 90px, transparent 91px),
+    radial-gradient(circle at 4% -30%, rgba(255,255,255,.07) 0 70px, transparent 71px),
+    linear-gradient(135deg, #072f2d 0%, #0b4744 45%, #127a73 100%);
+  border-bottom: 3px solid #c9a227;
   color: white; box-shadow: var(--shadow-md); position: sticky; top: 0; z-index: 100;
 }
 .topbar-inner {
@@ -40,15 +45,16 @@ html, body {
 }
 .brand { display: flex; align-items: center; gap: 14px; }
 .brand-icon {
-  width: 60px; height: 60px; display: flex; align-items: center; justify-content: center;
-  border-radius: var(--radius); background: white; padding: 2px;
-  box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+  width: 84px; height: 84px; flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+  border-radius: 18px; background: #fff; padding: 5px;
+  box-shadow: 0 0 0 3px rgba(255,255,255,.18), 0 6px 16px rgba(0,0,0,.25);
 }
 .brand-icon img {
-  width: 100%; height: 100%; object-fit: contain;
+  width: 100%; height: 100%; object-fit: contain; border-radius: 13px;
 }
-.brand-text h1 { font-size: 1.25rem; font-weight: 700; line-height: 1.3; }
-.brand-text p { font-size: .82rem; opacity: .9; margin-top: 2px; }
+.brand-text h1 { font-size: 1.4rem; font-weight: 800; line-height: 1.3; letter-spacing: -.2px; }
+.brand-text p { font-size: .86rem; opacity: .92; line-height: 1.55; }
+.brand-text p.org { margin-top: 4px; color: #f1d27a; font-weight: 700; opacity: 1; }
 .icon-btn {
   background: rgba(255,255,255,.15); border: none; color: white;
   padding: 10px 14px; border-radius: var(--radius-sm); cursor: pointer;
@@ -211,8 +217,14 @@ body.frame-open { overflow: hidden; }
 @media (max-width: 720px) {
   .quick-actions { grid-template-columns: 1fr; }
   .stats-bar { grid-template-columns: repeat(2, 1fr); }
-  .brand-text h1 { font-size: 1.05rem; }
-  .brand-text p { font-size: .75rem; }
+  .brand { gap: 12px; }
+  .brand-icon { width: 70px; height: 70px; border-radius: 15px; padding: 4px; }
+  .topbar-inner { padding: 12px 14px; align-items: flex-start; }
+  .brand-text h1 { font-size: 1.15rem; white-space: nowrap; }
+  .brand-text p { white-space: nowrap; }
+  .mgr-btn { width: 40px; height: 40px; padding: 0; border-radius: 50%; font-size: 1.05rem; display: flex; align-items: center; justify-content: center; }
+  .mgr-btn span { display: none; }
+  .brand-text p { font-size: .78rem; }
   .container { padding: 18px 14px 50px; }
   .filters select { flex: 1 1 100%; }
   .apps-grid { grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -231,11 +243,12 @@ body.frame-open { overflow: hidden; }
       <div class="brand">
         <span class="brand-icon"><img src="aseer-logo.svg" alt="شعار تجمع عسير الصحي"></span>
         <div class="brand-text">
-          <h1>لوحة المدير الشاملة</h1>
-          <p>وزارة الصحة — تجمع عسير الصحي — مختبر مستشفى سبت العلاية</p>
+          <h1>لوحة المختبر الشاملة</h1>
+          <p class="org">تجمع عسير الصحي</p>
+          <p>مختبر مستشفى سبت العلاية العام</p>
         </div>
       </div>
-      <button type="button" id="mgrBtn" class="mgr-btn" onclick="toggleManager()">🔒 دخول المدير</button>
+      <button type="button" id="mgrBtn" class="mgr-btn" onclick="toggleManager()" title="دخول المدير">🔒<span> دخول المدير</span></button>
     </div>
   </header>
   <main class="container">
@@ -254,7 +267,7 @@ body.frame-open { overflow: hidden; }
     </section>
   </main>
   <footer class="footer">
-    <p>© 2026 Ministry of Health — Asir Health Cluster — Sabt Al-Alaya Hospital Laboratory</p>
+    <p>© 2026 Aseer Health Cluster — Sabt Al-Alaya General Hospital Laboratory</p>
     <p class="rights">All Rights Reserved © 2026 — Head of Laboratory: Saad Al-Qarni</p>
   </footer>
 </div>
@@ -308,7 +321,8 @@ function renderApps() {
   const match = a => !q || (a.title + " " + a.desc).toLowerCase().includes(q);
   const mgr = isManager();
   document.getElementById("adminSection").hidden = !mgr;
-  document.getElementById("mgrBtn").textContent = mgr ? "🔓 خروج المدير" : "🔒 دخول المدير";
+  document.getElementById("mgrBtn").innerHTML = mgr ? "🔓<span> خروج المدير</span>" : "🔒<span> دخول المدير</span>";
+  document.getElementById("mgrBtn").title = mgr ? "خروج المدير" : "دخول المدير";
   document.getElementById("mgrBtn").classList.toggle("on", mgr);
   ["lab", "admin"].forEach(g => {
     if (g === "admin" && !mgr) { document.getElementById("appsAdmin").innerHTML = ""; return; }
