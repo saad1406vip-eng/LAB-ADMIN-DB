@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>لوحة المختبر الشاملة — مختبر مستشفى سبت العلاية العام</title>
+<meta name="theme-color" content="#0b3f3c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="المختبر">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png" type="image/png">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  /* هوية المختبر: أخضر مزرق (طبي) يبرز شعار التجمع الأزرق */
+  --blue-900: #072f2d; --blue-800: #0b4744; --blue-700: #0e5f5a;
+  --blue-600: #127a73; --blue-500: #1a9a90; --blue-100: #dff2ef;
+  --blue-50: #f2f7f6; --gray-900: #1f2937; --gray-700: #374151;
+  --gray-500: #6b7280; --gray-300: #d1d5db; --gray-100: #f3f4f6;
+  --green: #059669; --amber: #d97706; --red: #dc2626; --white: #ffffff;
+  --shadow-sm: 0 1px 2px rgba(0,0,0,.06);
+  --shadow-md: 0 4px 10px rgba(7,47,45,.10);
+  --shadow-lg: 0 10px 30px rgba(7,47,45,.14);
+  --radius: 12px; --radius-sm: 8px;
+}
+html, body {
+  font-family: "Tahoma", "Segoe UI", system-ui, sans-serif;
+  background: var(--blue-50); color: var(--gray-900);
+  line-height: 1.7; min-height: 100vh;
+}
+.topbar {
+  background:
+    radial-gradient(circle at 12% 120%, rgba(255,255,255,.10) 0 90px, transparent 91px),
+    radial-gradient(circle at 4% -30%, rgba(255,255,255,.07) 0 70px, transparent 71px),
+    linear-gradient(135deg, #072f2d 0%, #0b4744 45%, #127a73 100%);
+  border-bottom: 3px solid #c9a227;
+  color: white; box-shadow: var(--shadow-md); position: sticky; top: 0; z-index: 100;
+}
+.topbar-inner {
+  max-width: 1200px; margin: 0 auto; padding: 14px 20px;
+  display: flex; justify-content: space-between; align-items: center; gap: 15px;
+}
+.brand { display: flex; align-items: center; gap: 14px; }
+.brand-icon {
+  width: 84px; height: 84px; flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+  border-radius: 18px; background: #fff; padding: 5px;
+  box-shadow: 0 0 0 3px rgba(255,255,255,.18), 0 6px 16px rgba(0,0,0,.25);
+}
+.brand-icon img {
+  width: 100%; height: 100%; object-fit: contain; border-radius: 13px;
+}
+.brand-text h1 { font-size: 1.4rem; font-weight: 800; line-height: 1.3; letter-spacing: -.2px; }
+.brand-text p { font-size: .86rem; opacity: .92; line-height: 1.55; }
+.brand-text p.org { margin-top: 4px; color: #f1d27a; font-weight: 700; opacity: 1; }
+.icon-btn {
+  background: rgba(255,255,255,.15); border: none; color: white;
+  padding: 10px 14px; border-radius: var(--radius-sm); cursor: pointer;
+  font-size: 1.15rem; text-decoration: none; position: relative;
+  transition: background .2s;
+}
+.icon-btn:hover { background: rgba(255,255,255,.28); }
+.badge-dot {
+  position: absolute; top: -6px; left: -6px; background: var(--red);
+  color: white; font-size: .7rem; min-width: 20px; height: 20px;
+  border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  padding: 0 5px; font-weight: 700;
+}
+.container { max-width: 1200px; margin: 0 auto; padding: 24px 20px 60px; }
+.container-narrow { max-width: 640px; margin: 0 auto; padding: 24px 20px 60px; }
+.hero {
+  background: white; border-right: 5px solid var(--blue-600);
+  border-radius: var(--radius); padding: 22px 24px; margin-bottom: 24px;
+  box-shadow: var(--shadow-sm);
+}
+.hero h2 { color: var(--blue-800); font-size: 1.3rem; margin-bottom: 6px; }
+.hero p { color: var(--gray-500); font-size: .95rem; }
+.quick-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-bottom: 34px; }
+.qa-card {
+  display: flex; align-items: center; gap: 16px; padding: 22px;
+  border-radius: var(--radius); text-decoration: none; color: white;
+  box-shadow: var(--shadow-md); transition: transform .2s, box-shadow .2s;
+  cursor: pointer; border: none; text-align: right; width: 100%; font-family: inherit;
+}
+.qa-card:hover { transform: translateY(-3px); box-shadow: var(--shadow-lg); }
+.qa-primary { background: linear-gradient(135deg, var(--blue-700), var(--blue-500)); }
+.qa-admin { background: linear-gradient(135deg, var(--blue-900), var(--blue-700)); }
+.qa-icon { font-size: 2.3rem; }
+.qa-text h3 { font-size: 1.1rem; margin-bottom: 3px; }
+.qa-text p { font-size: .85rem; opacity: .9; }
+.section-title {
+  color: var(--blue-800); font-size: 1.15rem; margin-bottom: 16px;
+  padding-right: 12px; border-right: 4px solid var(--blue-600);
+}
+.section-title-admin {
+  color: var(--blue-800); font-size: 1.15rem; margin: 34px 0 16px;
+  padding-right: 12px; border-right: 4px solid var(--amber);
+}
+.apps-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
+.app-card {
+  background: white; border-radius: var(--radius); padding: 20px;
+  text-decoration: none; color: var(--gray-900); border: 1px solid var(--gray-300);
+  box-shadow: var(--shadow-sm); transition: transform .2s, box-shadow .2s, border-color .2s;
+}
+.app-card:hover { transform: translateY(-4px); box-shadow: var(--shadow-md); border-color: var(--blue-500); }
+.app-icon {
+  font-size: 2rem; background: var(--blue-100); width: 54px; height: 54px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: var(--radius-sm); margin-bottom: 12px;
+}
+.app-card h3 { font-size: 1rem; color: var(--blue-800); margin-bottom: 4px; }
+.app-card p { font-size: .85rem; color: var(--gray-500); }
+.footer {
+  text-align: center; padding: 24px 20px; color: var(--gray-500);
+  font-size: .85rem; border-top: 1px solid var(--gray-300); background: white;
+}
+.footer .rights { color: var(--blue-800); font-weight: 600; margin-top: 6px; }
+.form-card { background: white; padding: 26px; border-radius: var(--radius); box-shadow: var(--shadow-md); }
+.form-group { margin-bottom: 18px; }
+.form-group label { display: block; font-weight: 600; margin-bottom: 8px; color: var(--blue-800); font-size: .95rem; }
+.form-group input[type="text"], .form-group input[type="password"], .form-group select, .form-group textarea, .filters input, .filters select {
+  width: 100%; padding: 11px 14px; border: 1.5px solid var(--gray-300);
+  border-radius: var(--radius-sm); font-size: 1rem; font-family: inherit;
+  background: white; color: var(--gray-900); transition: border-color .2s, box-shadow .2s;
+}
+.form-group input:focus, .form-group select:focus, .form-group textarea:focus, .filters input:focus, .filters select:focus {
+  outline: none; border-color: var(--blue-500); box-shadow: 0 0 0 3px var(--blue-100);
+}
+.form-group textarea { min-height: 110px; resize: vertical; }
+.hint { display: block; font-size: .8rem; color: var(--gray-500); margin-top: 6px; }
+.radio-group { display: flex; gap: 12px; flex-wrap: wrap; }
+.radio { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border: 1.5px solid var(--gray-300); border-radius: var(--radius-sm); cursor: pointer; transition: all .2s; }
+.radio:hover { border-color: var(--blue-500); }
+.radio input { accent-color: var(--blue-600); }
+.btn-primary {
+  background: linear-gradient(135deg, var(--blue-700), var(--blue-600));
+  color: white; border: none; padding: 13px 22px; border-radius: var(--radius-sm);
+  font-size: 1rem; font-weight: 600; cursor: pointer; width: 100%;
+  font-family: inherit; transition: transform .1s, box-shadow .2s;
+}
+.btn-primary:hover { box-shadow: var(--shadow-md); }
+.btn-primary:disabled { opacity: .6; cursor: not-allowed; }
+.btn-primary.small, .btn-success.small { width: auto; padding: 9px 16px; font-size: .9rem; }
+.btn-success { background: linear-gradient(135deg, #047857, var(--green)); color: white; border: none; border-radius: var(--radius-sm); cursor: pointer; font-family: inherit; font-weight: 600; }
+.status { margin-top: 12px; text-align: center; font-size: .92rem; font-weight: 600; padding: 8px; border-radius: var(--radius-sm); }
+.status.ok { color: var(--green); background: #ecfdf5; }
+.status.pending { color: var(--amber); background: #fffbeb; }
+.status.err { color: var(--red); background: #fef2f2; }
+.login-screen { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; background: linear-gradient(135deg, var(--blue-800), var(--blue-600)); }
+.login-card { background: white; padding: 36px 30px; border-radius: var(--radius); box-shadow: var(--shadow-lg); width: 100%; max-width: 400px; text-align: center; }
+.login-icon { font-size: 3rem; margin-bottom: 12px; }
+.login-card h2 { color: var(--blue-800); margin-bottom: 4px; font-size: 1.3rem; }
+.login-card p { color: var(--gray-500); font-size: .9rem; margin-bottom: 22px; }
+.login-card input { width: 100%; padding: 12px 14px; border: 1.5px solid var(--gray-300); border-radius: var(--radius-sm); font-size: 1rem; margin-bottom: 14px; text-align: center; font-family: inherit; }
+.stats-bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 22px; }
+.stat { background: white; padding: 18px; border-radius: var(--radius); text-align: center; border-top: 4px solid var(--gray-300); box-shadow: var(--shadow-sm); }
+.stat.new { border-top-color: var(--blue-600); }
+.stat.prog { border-top-color: var(--amber); }
+.stat.done { border-top-color: var(--green); }
+.stat-num { display: block; font-size: 1.8rem; font-weight: 700; color: var(--blue-800); }
+.stat-label { display: block; font-size: .85rem; color: var(--gray-500); margin-top: 4px; }
+.filters { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 22px; background: white; padding: 14px; border-radius: var(--radius); box-shadow: var(--shadow-sm); }
+.filters input { flex: 1 1 220px; }
+.filters select { flex: 0 0 170px; }
+.report-cards { display: grid; gap: 14px; }
+.report-card { background: white; border-radius: var(--radius); padding: 18px 20px; box-shadow: var(--shadow-sm); border-right: 4px solid var(--blue-500); }
+.report-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.report-header h3 { color: var(--blue-800); font-size: 1.05rem; }
+.report-meta { font-size: .82rem; color: var(--gray-500); margin-top: 2px; }
+.report-badges { display: flex; gap: 6px; }
+.report-details { background: var(--blue-50); padding: 12px; border-radius: var(--radius-sm); font-size: .93rem; color: var(--gray-700); margin-bottom: 12px; white-space: pre-wrap; word-break: break-word; }
+.report-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.report-date { font-size: .82rem; color: var(--gray-500); }
+.report-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.status-select { padding: 6px 10px; border: 1.5px solid var(--gray-300); border-radius: var(--radius-sm); background: white; font-family: inherit; font-size: .85rem; cursor: pointer; }
+.attach-link { color: var(--blue-700); text-decoration: none; font-size: .85rem; font-weight: 600; padding: 6px 10px; background: var(--blue-100); border-radius: var(--radius-sm); }
+.attach-link:hover { background: var(--blue-500); color: white; }
+.icon-action { background: var(--blue-100); border: none; padding: 6px 10px; border-radius: var(--radius-sm); cursor: pointer; font-size: 1rem; }
+.badge { display: inline-block; padding: 4px 10px; border-radius: 20px; font-size: .78rem; font-weight: 700; white-space: nowrap; }
+.priority-عادي { background: var(--gray-100); color: var(--gray-700); }
+.priority-مهم { background: #fef3c7; color: var(--amber); }
+.priority-عاجل { background: #fee2e2; color: var(--red); }
+.status-جديد { background: var(--blue-100); color: var(--blue-700); }
+.status-قيدالمعالجة { background: #fef3c7; color: var(--amber); }
+.status-مكتمل { background: #d1fae5; color: var(--green); }
+.hidden { display: none !important; }
+.topbar { padding-top: env(safe-area-inset-top); }
+.topbar-actions { display: flex; gap: 8px; }
+.app-search {
+  width: 100%; padding: 12px 16px; border: 1.5px solid var(--gray-300); border-radius: var(--radius);
+  font-size: 1rem; font-family: inherit; background: white; margin-bottom: 22px; box-shadow: var(--shadow-sm);
+}
+.app-search:focus { outline: none; border-color: var(--blue-500); box-shadow: 0 0 0 3px var(--blue-100); }
+button.app-card { font-family: inherit; text-align: right; cursor: pointer; width: 100%; }
+.empty-apps { color: var(--gray-500); text-align: center; padding: 14px; grid-column: 1 / -1; }
+/* نافذة التطبيق داخل اللوحة */
+.topbar-inner { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.mgr-btn { flex-shrink: 0; background: rgba(255,255,255,.16); color: #fff; border: 1px solid rgba(255,255,255,.35); border-radius: 20px; padding: 7px 12px; font: 600 .8rem inherit; font-family: inherit; cursor: pointer; white-space: nowrap; }
+.mgr-btn.on { background: #f3c14b; color: #3a2a00; border-color: #f3c14b; }
+[hidden] { display: none !important; }
+.app-frame { position: fixed; inset: 0; z-index: 500; background: white; display: flex; flex-direction: column; }
+.app-frame-bar {
+  background: linear-gradient(135deg, var(--blue-800), var(--blue-600)); color: white;
+  padding: calc(8px + env(safe-area-inset-top)) 12px 8px; display: flex; align-items: center; gap: 10px;
+  box-shadow: var(--shadow-md);
+}
+.app-frame-bar .title { flex: 1; font-weight: 700; font-size: 1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app-frame-bar button { background: rgba(255,255,255,.18); color: white; border: none; border-radius: var(--radius-sm); padding: 8px 12px; font-size: .95rem; cursor: pointer; font-family: inherit; }
+.app-frame-bar button:hover { background: rgba(255,255,255,.3); }
+.app-frame iframe { flex: 1; width: 100%; border: none; background: white; }
+.app-frame-loading { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: var(--gray-500); }
+.remember { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: .9rem; color: var(--gray-700); margin-bottom: 14px; }
+.remember input { width: auto !important; margin: 0 !important; accent-color: var(--blue-600); }
+body.frame-open { overflow: hidden; }
+@media (max-width: 720px) {
+  .quick-actions { grid-template-columns: 1fr; }
+  .stats-bar { grid-template-columns: repeat(2, 1fr); }
+  .brand { gap: 12px; }
+  .brand-icon { width: 70px; height: 70px; border-radius: 15px; padding: 4px; }
+  .topbar-inner { padding: 12px 14px; align-items: flex-start; }
+  .brand-text h1 { font-size: 1.15rem; white-space: nowrap; }
+  .brand-text p { white-space: nowrap; }
+  .mgr-btn { width: 40px; height: 40px; padding: 0; border-radius: 50%; font-size: 1.05rem; display: flex; align-items: center; justify-content: center; }
+  .mgr-btn span { display: none; }
+  .brand-text p { font-size: .78rem; }
+  .container { padding: 18px 14px 50px; }
+  .filters select { flex: 1 1 100%; }
+  .apps-grid { grid-template-columns: 1fr 1fr; gap: 12px; }
+  button.app-card { padding: 14px 12px; text-align: center; }
+  .app-card .app-icon { margin: 0 auto 8px; width: 46px; height: 46px; font-size: 1.6rem; }
+  .app-card h3 { font-size: .92rem; }
+  .app-card p { font-size: .76rem; }
+}
+</style>
+</head>
+<body>
+
+<div id="page-home">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-icon"><img src="aseer-logo.svg" alt="شعار تجمع عسير الصحي"></span>
+        <div class="brand-text">
+          <h1>لوحة المختبر الشاملة</h1>
+          <p class="org">تجمع عسير الصحي</p>
+          <p>مختبر مستشفى سبت العلاية العام</p>
+        </div>
+      </div>
+      <button type="button" id="mgrBtn" class="mgr-btn" onclick="toggleManager()" title="دخول المدير">🔒<span> دخول المدير</span></button>
+    </div>
+  </header>
+  <main class="container">
+    <section class="hero">
+      <h2>👋 أهلاً بك في مركز إدارة المختبر</h2>
+      <p>جميع تطبيقات المختبر وأدواته الإدارية في مكان واحد.</p>
+    </section>
+    <input type="search" id="appSearch" class="app-search" placeholder="🔎 بحث عن تطبيق..." oninput="renderApps()">
+    <section>
+      <h2 class="section-title">📱 تطبيقات المختبر</h2>
+      <div class="apps-grid" id="appsLab"></div>
+    </section>
+    <section id="adminSection" hidden>
+      <h2 class="section-title-admin">🔐 أدوات المدير</h2>
+      <div class="apps-grid" id="appsAdmin"></div>
+    </section>
+  </main>
+  <footer class="footer">
+    <p>© 2026 Aseer Health Cluster — Sabt Al-Alaya General Hospital Laboratory</p>
+    <p class="rights">All Rights Reserved © 2026 — Head of Laboratory: Saad Al-Qarni</p>
+  </footer>
+</div>
+
+<div id="appFrame" class="app-frame hidden">
+  <div class="app-frame-bar">
+    <button onclick="closeApp()" title="رجوع للوحة">→ اللوحة</button>
+    <span class="title" id="appFrameTitle"></span>
+    <button onclick="reloadApp()" title="تحديث">⟳</button>
+    <button onclick="openAppExternal()" title="فتح في نافذة مستقلة">↗</button>
+  </div>
+  <div class="app-frame-loading" id="appFrameLoading">⏳ جاري التحميل...</div>
+  <iframe id="appIframe" title="تطبيق" allow="clipboard-read; clipboard-write; fullscreen"></iframe>
+</div>
+
+<script>
+// ===== التطبيقات =====
+const BASE = "https://saad1406vip-eng.github.io/";
+const APPS = [
+  // ===== تطبيقات الموظفين (تظهر للجميع) =====
+  { group: "lab", path: "lab-form/", icon: "📑", title: "مكتبة النماذج الرسمية", desc: "نماذج المختبر" },
+  { group: "lab", path: "al-ehsaiyat/", icon: "📊", title: "تطبيق الإحصائيات", desc: "التقارير والإحصائيات الشهرية" },
+  { group: "lab", path: "outside-request/", icon: "🩸", title: "المراسلات الخارجية", desc: "طلب دم · تحويل عينات" },
+  { group: "lab", path: "lab-requisit/", icon: "📦", title: "نظام الطلبيات", desc: "إدارة الطلبيات" },
+  { group: "lab", path: "lab-manager/", icon: "📝", title: "جرد المحاليل", desc: "جميع الأجهزة" },
+  { group: "lab", path: "morning-round/", icon: "🩺", title: "الجولة الصباحية", desc: "Morning Round" },
+  { group: "lab", path: "LAB/", icon: "🧮", title: "حاسبة المختبر الذكية", desc: "معادلة النتائج" },
+  { group: "lab", path: "SPC/", icon: "⇄", title: "محول الوحدات", desc: "لاختبارات الكيمياء" },
+  // ===== أدوات المدير (مخفية حتى دخول المدير) =====
+  { group: "admin", path: "staff-folder/", icon: "👥", title: "معلومات الموظفين", desc: "ملفات الموظفين" },
+  { group: "admin", path: "shifts/", icon: "📅", title: "جدول الموظفين", desc: "توزيع الشفتات" },
+  { group: "admin", path: "Lab-Schedule-Pro/", icon: "📆", title: "جدول الموظفين المطور", desc: "Laboratory Schedule Pro" },
+  { group: "admin", path: "Smart-CV/", icon: "📋", title: "مُحرِّر الوثائق الذكي", desc: "سيرة ذاتية · شهادات · خطابات" },
+  { group: "admin", path: "ayenati/", icon: "🚫", title: "إقفال تحاليل عيّنتي", desc: "إيقاف وتفعيل التحاليل · النموذج والإيميل" },
+  { group: "admin", path: "LAB-NOTE/", icon: "📓", title: "ملاحظات رئيس المختبر", desc: "المهام اليومية" },
+  { group: "admin", path: "lab-leave/", icon: "🗓️", title: "ترصيد الإجازات", desc: "إدارة إجازات المختبر" },
+  { group: "admin", path: "lab-performance/", icon: "📈", title: "متابعة أداء الموظفين", desc: "تقييم الأهداف والجدارات" },
+  { group: "admin", path: "haqiba/", icon: "💼", title: "حقيبة العمل", desc: "نقل الملفات بين الجوال والكمبيوتر" }
+];
+const isManager = () => !!(window.LabSync && LabSync.isUnlocked());
+
+function renderApps() {
+  const q = (document.getElementById("appSearch")?.value || "").trim().toLowerCase();
+  const card = (a) => {
+    const i = APPS.indexOf(a);
+    return `<button type="button" class="app-card" onclick="openApp(${i})">
+      <div class="app-icon">${a.icon}</div>
+      <h3>${escapeHtml(a.title)}</h3>
+      <p>${escapeHtml(a.desc)}</p>
+    </button>`;
+  };
+  const match = a => !q || (a.title + " " + a.desc).toLowerCase().includes(q);
+  const mgr = isManager();
+  document.getElementById("adminSection").hidden = !mgr;
+  document.getElementById("mgrBtn").innerHTML = mgr ? "🔓<span> خروج المدير</span>" : "🔒<span> دخول المدير</span>";
+  document.getElementById("mgrBtn").title = mgr ? "خروج المدير" : "دخول المدير";
+  document.getElementById("mgrBtn").classList.toggle("on", mgr);
+  ["lab", "admin"].forEach(g => {
+    if (g === "admin" && !mgr) { document.getElementById("appsAdmin").innerHTML = ""; return; }
+    const list = APPS.filter(a => a.group === g && match(a));
+    document.getElementById(g === "lab" ? "appsLab" : "appsAdmin").innerHTML =
+      list.length ? list.map(card).join("") : `<p class="empty-apps">لا توجد نتائج</p>`;
+  });
+}
+
+// ===== فتح التطبيق داخل اللوحة (نفس النافذة ونفس التخزين) =====
+let currentApp = null;
+function openApp(i, fromHistory) {
+  const a = APPS[i];
+  if (!a || (a.group === "admin" && !isManager())) return;
+  currentApp = i;
+  document.getElementById("appFrameTitle").textContent = a.icon + " " + a.title;
+  const frame = document.getElementById("appIframe");
+  const loading = document.getElementById("appFrameLoading");
+  loading.classList.remove("hidden");
+  frame.onload = () => loading.classList.add("hidden");
+  frame.src = BASE + a.path;
+  document.getElementById("appFrame").classList.remove("hidden");
+  document.body.classList.add("frame-open");
+  if (!fromHistory) history.pushState({ app: i }, "", "#" + a.path.replace(/\/$/, ""));
+}
+function hideFrame() {
+  currentApp = null;
+  document.getElementById("appFrame").classList.add("hidden");
+  document.body.classList.remove("frame-open");
+  document.getElementById("appIframe").src = "about:blank";
+}
+function closeApp() {
+  if (history.state && history.state.app !== undefined) history.back();
+  else hideFrame();
+}
+function reloadApp() {
+  if (currentApp === null) return;
+  const frame = document.getElementById("appIframe");
+  document.getElementById("appFrameLoading").classList.remove("hidden");
+  frame.src = BASE + APPS[currentApp].path;
+}
+function openAppExternal() {
+  if (currentApp !== null) window.open(BASE + APPS[currentApp].path, "_blank");
+}
+function openFromHash() {
+  const h = decodeURIComponent(location.hash.slice(1));
+  const idx = APPS.findIndex(a => a.path.replace(/\/$/, "") === h);
+  if (idx >= 0 && idx !== currentApp) { history.replaceState({ app: idx }, "", location.hash); openApp(idx, true); }
+}
+window.addEventListener("hashchange", () => { if (!history.state || history.state.app === undefined) openFromHash(); });
+window.addEventListener("popstate", (e) => {
+  if (e.state && e.state.app !== undefined) openApp(e.state.app, true);
+  else hideFrame();
+});
+
+// ===== وضع المدير =====
+function toggleManager() {
+  if (!window.LabSync) return alert("تعذّر تحميل ملف المزامنة، حدّث الصفحة.");
+  if (isManager()) {
+    if (!confirm("خروج المدير؟\nسيتم إخفاء أدوات المدير ومسح بياناتها من هذا الجهاز (تبقى محفوظة في السحابة وترجع عند الدخول).")) return;
+    if (LabSync.logout()) { hideFrame(); renderApps(); }
+  } else {
+    LabSync.unlock();
+  }
+}
+window.addEventListener("labsync:unlocked", renderApps);
+window.addEventListener("labsync:locked", renderApps);
+window.addEventListener("labsync:close", closeApp);
+
+function escapeHtml(str) {
+  return String(str || "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  renderApps();
+  openFromHash();
+});
+</script>
+<script src="sync.js?v=2"></script>
+</body>
+</html>
