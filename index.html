@@ -343,11 +343,13 @@ function openApp(i, fromHistory) {
   const loading = document.getElementById("appFrameLoading");
   loading.classList.remove("hidden");
   frame.onload = () => loading.classList.add("hidden");
-  frame.src = BASE + a.path;
+  frame.src = freshUrl(a.path);
   document.getElementById("appFrame").classList.remove("hidden");
   document.body.classList.add("frame-open");
   if (!fromHistory) history.pushState({ app: i }, "", "#" + a.path.replace(/\/$/, ""));
 }
+// يفتح أحدث نسخة من التطبيق دائماً (يتجاوز الكاش)
+function freshUrl(p) { return BASE + p + "?v=" + Date.now(); }
 function hideFrame() {
   currentApp = null;
   document.getElementById("appFrame").classList.add("hidden");
@@ -362,7 +364,7 @@ function reloadApp() {
   if (currentApp === null) return;
   const frame = document.getElementById("appIframe");
   document.getElementById("appFrameLoading").classList.remove("hidden");
-  frame.src = BASE + APPS[currentApp].path;
+  frame.src = freshUrl(APPS[currentApp].path);
 }
 function openAppExternal() {
   if (currentApp !== null) window.open(BASE + APPS[currentApp].path, "_blank");
